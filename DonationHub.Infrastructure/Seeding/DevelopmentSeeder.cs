@@ -1,0 +1,150 @@
+﻿
+using DonationHub.Application.Common.Abstractions;
+using DonationHub.Domain.Entities;
+using DonationHub.Infrastructure.Identity;
+using DonationHub.Infrastructure.Options;
+using DonationHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace DonationHub.Infrastructure.Seeding;
+
+public static class DevelopmentSeeder
+{
+    private const string CampaignManagerFullName = "Development Campaign Manager";
+    private const string DonorFullName = "Development Donor";
+
+    public static async Task ValidatePasswordsAsync(
+        UserManager<ApplicationUser> userManager,
+        DevelopmentSeedOptions options)
+    {
+        await IdentitySeeder.ValidateSeedPasswordAsync(
+            userManager,
+            options.CampaignManagerEmail,
+            CampaignManagerFullName,
+            options.CampaignManagerPassword,
+            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.CampaignManagerPassword)}");
+
+        await IdentitySeeder.ValidateSeedPasswordAsync(
+            userManager,
+            options.DonorEmail,
+            DonorFullName,
+            options.DonorPassword,
+            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.DonorPassword)}");
+    }
+
+    public static async Task SeedAsync(
+        UserManager<ApplicationUser> userManager,
+        AppDbContext dbContext,
+        IGenericRepository<Category, Guid> categoryRepository,
+        IUnitOfWork unitOfWork,
+        DevelopmentSeedOptions options)
+    {
+      
+        await SeedUserAsync(
+            userManager,
+            options.CampaignManagerEmail,
+            options.CampaignManagerPassword,
+            CampaignManagerFullName,
+            "CampaignManager");
+
+       
+        await SeedUserAsync(
+            userManager,
+            options.DonorEmail,
+            options.DonorPassword,
+            DonorFullName,
+            "Donor");
+
+    
+        var categories = new (string NameAr, string NameEn)[]
+        {
+            ("الصحة", "Health"),
+            ("التعليم", "Education"),
+            ("الإغاثة", "Relief"),
+            ("الأيتام", "Orphans"),
+            ("البيئة", "Environment")
+        };
+
+        foreach (var (nameAr, nameEn) in categories)
+        {
+            var existing = await dbContext.Set<Category>()
+                .AsNoTracking()
+                .Where(c =>
+                    c.NameAr == nameAr ||
+                    c.NameEn == nameEn)
+                .Select(c => new
+                {
+                    c.NameAr,
+                    c.NameEn
+                })
+                .FirstOrDefaultAsync();
+
+            if (existing is not null)
+            {
+                if (existing.NameAr == nameAr &&
+                    existing.NameEn == nameEn)
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException(
+                    $"Category seed conflict: {nameEn}");
+            }
+
+            var category = new Category(
+                nameAr,
+                nameEn,
+                null,
+                null,
+                DateTime.UtcNow);
+
+            await categoryRepository.AddAsync(category);
+        }
+
+        await unitOfWork.CompleteAsync();
+    }
+
+    private static async Task SeedUserAsync(
+        UserManager<ApplicationUser> userManager,
+        string email,
+        string password,
+        string fullName,
+        string role)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user is null)
+        {
+            user = new ApplicationUser(
+                email,
+                fullName,
+                DateTime.UtcNow);
+
+            var createResult =
+                await userManager.CreateAsync(user, password);
+
+            if (!createResult.Succeeded)
+            {
+                var errors = string.Join(
+                    ", ",
+                    createResult.Errors.Select(e => e.Code));
+
+                throw new InvalidOperationException(
+                    $"Failed to seed {role}: {errors}");
+            }
+        }
+
+        if (!await userManager.IsInRoleAsync(user, role))
+        {
+            var roleResult =
+                await userManager.AddToRoleAsync(user, role);
+
+            if (!roleResult.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to assign role: {role}");
+            }
+        }
+    }
+}
