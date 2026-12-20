@@ -1,5 +1,6 @@
 ﻿using DonationHub.Application.Common.Abstractions;
 using DonationHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DonationHub.Infrastructure.Repositories
 {
@@ -15,9 +16,17 @@ namespace DonationHub.Infrastructure.Repositories
 
         public IRefreshTokenRepository RefreshTokens { get; }
 
-        public async Task<int> CompleteAsync()
+        public async Task<int> CompleteAsync(
+     CancellationToken cancellationToken = default)
         {
-          return await _context.SaveChangesAsync();
+            return await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<IDbContextTransaction> BeginTransactionAsync(
+    CancellationToken cancellationToken)
+        {
+            return await _context.Database
+                .BeginTransactionAsync(cancellationToken);
         }
     }
 }

@@ -14,9 +14,10 @@ namespace DonationHub.Infrastructure.Identity
             string email,
             string fullName,
             string password,
-            string configurationKey)
+            string configurationKey,
+            TimeProvider timeProvider)
         {
-            var user = new ApplicationUser(email, fullName, DateTime.UtcNow);
+            var user = new ApplicationUser(email, fullName, timeProvider.GetUtcNow().UtcDateTime);
 
             foreach (var validator in userManager.PasswordValidators)
             {
@@ -79,7 +80,8 @@ namespace DonationHub.Infrastructure.Identity
         public static async Task SeedAdminAsync(
             UserManager<ApplicationUser> userManager,
             IOptions<SeedAdminOptions> adminOptions,
-            AppDbContext dbContext)
+            AppDbContext dbContext,
+            TimeProvider timeProvider)
         {
             var options = adminOptions.Value;
 
@@ -114,7 +116,7 @@ namespace DonationHub.Infrastructure.Identity
             var adminUser = new ApplicationUser(
                     options.Email,
                     options.FullName,
-                    DateTime.UtcNow);
+                    timeProvider.GetUtcNow().UtcDateTime);
 
 
 

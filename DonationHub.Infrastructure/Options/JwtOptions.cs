@@ -4,9 +4,9 @@ using Microsoft.Extensions.Options;
 
 namespace DonationHub.Infrastructure.Options
 {
-    public class JwtOptions : IValidatableObject
+    public class JwtOptions
     {
-        private const string InvalidRefreshTokenLifetime =
+        internal const string InvalidRefreshTokenLifetime =
             "Jwt:RefreshTokenExpiryDays must be positive and allow an expiry within the DateTime range.";
 
         [Required]
@@ -25,15 +25,7 @@ namespace DonationHub.Infrastructure.Options
         [Range(1, int.MaxValue)]
         public int RefreshTokenExpiryDays { get; set; }
 
-        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        {
-            if (!CanSetRefreshTokenExpiry(DateTime.UtcNow))
-            {
-                yield return new ValidationResult(
-                    InvalidRefreshTokenLifetime,
-                    [nameof(RefreshTokenExpiryDays)]);
-            }
-        }
+      
 
         internal DateTime GetRefreshTokenExpiry(DateTime nowUtc)
         {
@@ -48,7 +40,7 @@ namespace DonationHub.Infrastructure.Options
             return nowUtc.AddDays(RefreshTokenExpiryDays);
         }
 
-        private bool CanSetRefreshTokenExpiry(DateTime nowUtc) =>
+        internal bool CanSetRefreshTokenExpiry(DateTime nowUtc) =>
             RefreshTokenExpiryDays > 0 &&
             RefreshTokenExpiryDays <= (DateTime.MaxValue - nowUtc).Ticks / TimeSpan.TicksPerDay;
     }

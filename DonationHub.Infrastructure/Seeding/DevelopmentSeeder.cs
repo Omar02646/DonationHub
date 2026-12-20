@@ -16,21 +16,24 @@ public static class DevelopmentSeeder
 
     public static async Task ValidatePasswordsAsync(
         UserManager<ApplicationUser> userManager,
-        DevelopmentSeedOptions options)
+        DevelopmentSeedOptions options,
+        TimeProvider timeProvider)
     {
         await IdentitySeeder.ValidateSeedPasswordAsync(
             userManager,
             options.CampaignManagerEmail,
             CampaignManagerFullName,
             options.CampaignManagerPassword,
-            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.CampaignManagerPassword)}");
+            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.CampaignManagerPassword)}",
+            timeProvider);
 
         await IdentitySeeder.ValidateSeedPasswordAsync(
             userManager,
             options.DonorEmail,
             DonorFullName,
             options.DonorPassword,
-            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.DonorPassword)}");
+            $"{DevelopmentSeedOptions.SectionName}:{nameof(DevelopmentSeedOptions.DonorPassword)}",
+            timeProvider);
     }
 
     public static async Task SeedAsync(
@@ -38,7 +41,9 @@ public static class DevelopmentSeeder
         AppDbContext dbContext,
         IGenericRepository<Category, Guid> categoryRepository,
         IUnitOfWork unitOfWork,
-        DevelopmentSeedOptions options)
+        DevelopmentSeedOptions options,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
     {
       
         await SeedUserAsync(
@@ -46,7 +51,8 @@ public static class DevelopmentSeeder
             options.CampaignManagerEmail,
             options.CampaignManagerPassword,
             CampaignManagerFullName,
-            "CampaignManager");
+            "CampaignManager",
+            timeProvider);
 
        
         await SeedUserAsync(
@@ -54,7 +60,8 @@ public static class DevelopmentSeeder
             options.DonorEmail,
             options.DonorPassword,
             DonorFullName,
-            "Donor");
+            "Donor"
+            , timeProvider);
 
     
         var categories = new (string NameAr, string NameEn)[]
@@ -78,7 +85,7 @@ public static class DevelopmentSeeder
                     c.NameAr,
                     c.NameEn
                 })
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (existing is not null)
             {
@@ -97,12 +104,12 @@ public static class DevelopmentSeeder
                 nameEn,
                 null,
                 null,
-                DateTime.UtcNow);
+                timeProvider.GetUtcNow().UtcDateTime);
 
-            await categoryRepository.AddAsync(category);
+            await categoryRepository.AddAsync(category,cancellationToken);
         }
 
-        await unitOfWork.CompleteAsync();
+        await unitOfWork.CompleteAsync(cancellationToken);
     }
 
     private static async Task SeedUserAsync(
@@ -110,7 +117,8 @@ public static class DevelopmentSeeder
         string email,
         string password,
         string fullName,
-        string role)
+        string role,
+        TimeProvider timeProvider)
     {
         var user = await userManager.FindByEmailAsync(email);
 
@@ -119,7 +127,7 @@ public static class DevelopmentSeeder
             user = new ApplicationUser(
                 email,
                 fullName,
-                DateTime.UtcNow);
+               timeProvider.GetUtcNow().UtcDateTime);
 
             var createResult =
                 await userManager.CreateAsync(user, password);

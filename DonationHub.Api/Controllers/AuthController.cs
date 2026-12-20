@@ -1,8 +1,11 @@
-﻿using DonationHub.Application.Common.Abstractions;
+﻿using DonationHub.Api.Extensions;
 using DonationHub.Application.Features.Auth.Login;
 using DonationHub.Application.Features.Auth.Logout;
+using DonationHub.Application.Features.Auth.Me;
 using DonationHub.Application.Features.Auth.Refresh;
 using DonationHub.Application.Features.Auth.Register;
+using DonationHub.Domain.Common;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -11,65 +14,62 @@ namespace DonationHub.Api.Controllers
 {
     [ApiController]
     [Route("api/v1/[controller]")]
-    public class AuthController(IAuthService authService)
+    public class AuthController(IMediator mediator)
         : ControllerBase
     {
 
+       
+
+
         [HttpPost("register")]
-        
+        [AllowAnonymous]
         public async Task<IActionResult> Register(
-            [FromBody] RegisterRequest request) 
-        { 
-            
-         var registerOutcome = await authService.RegisterAsync(request);
+    [FromBody] RegisterRequest request,
+    CancellationToken cancellationToken)
+        {
+            var command = new RegisterCommand(
+                request.Email,
+                request.FullName,
+                request.Password,
+                request.PreferredLanguage);
 
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
 
-            if (registerOutcome.ErrorCode == "Auth.EmailAlreadyExists")
+            if (result.IsFailure)
             {
-                return Conflict(registerOutcome);
-
-            }
-            else if (!registerOutcome.Succeeded)
-            {
-
-                return BadRequest(registerOutcome);
-            
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            return StatusCode(StatusCodes.Status201Created, registerOutcome);
-            
-            
-        
-        
-        
+            return StatusCode(
+                StatusCodes.Status201Created,
+                new { succeeded = true });
         }
 
 
+
+
         [HttpPost("login")]
+        [AllowAnonymous]
         public async Task<IActionResult> Login(
-            [FromBody] LoginRequest request)
+            [FromBody] LoginRequest request,
+            CancellationToken cancellationToken)
         {
-            var result = await authService.LoginAsync(request);
+            var command = new LoginCommand(
+                request.Email,
+                request.Password);
 
-      
-            if (result.ErrorCode == "Auth.InvalidCredentials") return Unauthorized(result);
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
 
-
-            if (result.ErrorCode == "Auth.AccountDeactivated")
-                return StatusCode(StatusCodes.Status403Forbidden, result);
-
-
-            if (string.IsNullOrWhiteSpace(result.AccessToken) ||
-                 string.IsNullOrWhiteSpace(result.RefreshToken))
+            if (result.IsFailure)
             {
-
-                return StatusCode(
-                StatusCodes.Status500InternalServerError);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            return Ok(result);
-
-            
+            return Ok(result.Value);
         }
 
 
@@ -78,55 +78,54 @@ namespace DonationHub.Api.Controllers
 
         [HttpGet("me")]
         [Authorize]
-        public async Task<IActionResult> Me()
+        public async Task<IActionResult> Me(
+            CancellationToken cancellationToken)
         {
             var userIdValue = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
-            if (!Guid.TryParse(userIdValue, out Guid userId))
+            if (!Guid.TryParse(userIdValue, out Guid userId)
+                        || userId == Guid.Empty)
             {
                 return Unauthorized();
             }
 
-            var userDetails = await authService.GetMeAsync(userId);
+            var query = new GetCurrentUserQuery(userId);
 
-            if (userDetails is null)
+            var result = await mediator.Send(
+                query,
+                cancellationToken);
+
+            if (result.IsFailure)
             {
-                return Unauthorized();
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            return Ok(userDetails);
+            return Ok(result.Value);
         }
+
+
 
 
         [HttpPost("refresh")]
         [AllowAnonymous]
         public async Task<IActionResult> Refresh(
-            [FromBody] RefreshRequest request)
+            [FromBody] RefreshRequest request,
+            CancellationToken cancellationToken)
         {
-            var result = await authService.RefreshAsync(request);
+            var command = new RefreshTokenCommand(
+                request.RefreshToken);
 
-            if (result.ErrorCode == "Auth.RefreshTokenInvalid")
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
+
+            if (result.IsFailure)
             {
-                return Unauthorized(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            if (result.ErrorCode == "Auth.AccountDeactivated")
-            {
-                return StatusCode(
-                    StatusCodes.Status403Forbidden,
-                    result);
-            }
-
-            if (!result.Succeeded ||
-                string.IsNullOrWhiteSpace(result.AccessToken) ||
-                string.IsNullOrWhiteSpace(result.RefreshToken))
-            {
-                return StatusCode(
-                    StatusCodes.Status500InternalServerError);
-            }
-
-            return Ok(result);
+            return Ok(result.Value);
         }
 
 
@@ -135,38 +134,32 @@ namespace DonationHub.Api.Controllers
         [HttpPost("logout")]
         [Authorize]
         public async Task<IActionResult> Logout(
-            [FromBody] LogoutRequest request)
+            [FromBody] LogoutRequest request,
+            CancellationToken cancellationToken)
         {
-            
             var userIdValue = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
-         
-            if (!Guid.TryParse(userIdValue, out Guid userId))
+            if (!Guid.TryParse(userIdValue, out Guid userId)
+                    || userId == Guid.Empty)
             {
                 return Unauthorized();
             }
 
-            
-            var result = await authService.LogoutAsync(
+            var command = new LogoutCommand(
                 userId,
-                request);
+                request.RefreshToken);
 
-        
-            if (result.ErrorCode == "Auth.RefreshTokenInvalid")
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
+
+            if (result.IsFailure)
             {
-                return Unauthorized(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-           
-            if (!result.Succeeded)
-            {
-                return StatusCode(
-                    StatusCodes.Status500InternalServerError);
-            }
-
-            
-            return Ok(result);
+            return Ok(new { succeeded = true });
         }
 
 

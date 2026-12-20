@@ -1,6 +1,8 @@
 ﻿
-using DonationHub.Application.Common.Abstractions;
+using DonationHub.Api.Extensions;
 using DonationHub.Application.Features.Admin.Staff;
+using DonationHub.Domain.Common;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,32 +11,37 @@ namespace DonationHub.Api.Controllers
     [ApiController]
     [Route("api/v1/admin")]
     [Authorize(Roles = "Admin")]
-    public class AdminController(IAuthService authService)
+    public class AdminController(IMediator mediator)
         : ControllerBase
     {
-
-
-
         [HttpPost("staff")]
         public async Task<IActionResult> CreateStaff(
-            [FromBody] CreateStaffRequest request)
+            [FromBody] CreateStaffRequest request,
+            CancellationToken cancellationToken)
         {
-            var result = await authService.CreateStaffAsync(request);
+            var command = new CreateStaffCommand(
+                request.Email,
+                request.FullName,
+                request.TemporaryPassword,
+                request.Role,
+                request.PreferredLanguage);
 
-            if (result.ErrorCode == "Auth.EmailAlreadyExists")
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
+
+            if (result.IsFailure)
             {
-                return Conflict(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            if (!result.Succeeded)
-            {
-                return BadRequest(result);
-            }
-
-            return StatusCode(StatusCodes.Status201Created, result);
+            return StatusCode(
+                StatusCodes.Status201Created,
+                new
+                {
+                    succeeded = true,
+                    userId = result.Value
+                });
         }
-
-
-
     }
 }

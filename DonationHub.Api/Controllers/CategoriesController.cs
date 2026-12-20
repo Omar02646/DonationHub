@@ -1,7 +1,13 @@
 ﻿
+using DonationHub.Api.Extensions;
 using DonationHub.Application.Common.Abstractions;
 using DonationHub.Application.Features.Categories.Create;
+using DonationHub.Application.Features.Categories.Delete;
+using DonationHub.Application.Features.Categories.GetAll;
+using DonationHub.Application.Features.Categories.GetById;
 using DonationHub.Application.Features.Categories.Update;
+using DonationHub.Domain.Common;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,43 +16,58 @@ namespace DonationHub.Api.Controllers
     [ApiController]
     [Route("api/v1/categories")]
     public class CategoriesController(
-        ICategoryService categoryService) : ControllerBase
+        IMediator mediator) : ControllerBase
     {
+
 
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Create(
-            [FromBody] CreateCategoryRequest request)
+            [FromBody] CreateCategoryRequest request,
+            CancellationToken cancellationToken)
         {
-            var result = await categoryService.CreateAsync(request);
+            var command = new CreateCategoryCommand(
+                request.NameAr,
+                request.NameEn,
+                request.DescriptionAr,
+                request.DescriptionEn);
 
-            if (result.ErrorCode == "Category.NameAlreadyExists")
-            {
-                return Conflict(result);
-            }
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
 
-            if (!result.Succeeded)
+            if (result.IsFailure)
             {
-                return BadRequest(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
             return CreatedAtAction(
                 nameof(GetById),
-                new { id = result.CategoryId },
-                result);
+                new { id = result.Value },
+                new { categoryId = result.Value });
         }
+
 
 
 
         [HttpGet]
         [AllowAnonymous]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(
+             CancellationToken cancellationToken)
         {
-            var categories = await categoryService.GetAllAsync();
+            var result = await mediator.Send(
+                new GetCategoriesQuery(),
+                cancellationToken);
 
-            return Ok(categories);
+            if (result.IsFailure)
+            {
+                return result.Error!.ToProblemDetailsResult(HttpContext);
+            }
+
+            return Ok(result.Value);
         }
+
 
 
 
@@ -54,20 +75,23 @@ namespace DonationHub.Api.Controllers
 
         [HttpGet("{id:guid}")]
         [AllowAnonymous]
-        public async Task<IActionResult> GetById(Guid id)
+        public async Task<IActionResult> GetById(
+            Guid id,
+            CancellationToken cancellationToken)
         {
-            var category = await categoryService.GetByIdAsync(id);
+            var result = await mediator.Send(
+                new GetCategoryByIdQuery(id),
+                cancellationToken);
 
-            if (category is null)
+            if (result.IsFailure)
             {
-                return NotFound(new
-                {
-                    ErrorCode = "Category.NotFound"
-                });
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            return Ok(category);
+            return Ok(result.Value);
         }
+
+
 
 
 
@@ -76,54 +100,51 @@ namespace DonationHub.Api.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Update(
             Guid id,
-            [FromBody] UpdateCategoryRequest request)
+            [FromBody] UpdateCategoryRequest request,
+            CancellationToken cancellationToken)
         {
-            var result = await categoryService.UpdateAsync(id, request);
+            var command = new UpdateCategoryCommand(
+                id,
+                request.NameAr,
+                request.NameEn,
+                request.DescriptionAr,
+                request.DescriptionEn);
 
-            if (result.ErrorCode == "Category.NotFound")
+            var result = await mediator.Send(
+                command,
+                cancellationToken);
+
+            if (result.IsFailure)
             {
-                return NotFound(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
-            if (result.ErrorCode == "Category.NameAlreadyExists")
-            {
-                return Conflict(result);
-            }
-
-            if (!result.Succeeded)
-            {
-                return BadRequest(result);
-            }
-
-            return Ok(result);
+            return Ok();
         }
+
+
 
 
 
 
         [HttpDelete("{id:guid}")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> Delete(Guid id)
+        public async Task<IActionResult> Delete(
+            Guid id,
+            CancellationToken cancellationToken)
         {
-            var result = await categoryService.DeleteAsync(id);
+            var result = await mediator.Send(
+                new DeleteCategoryCommand(id),
+                cancellationToken);
 
-            if (result.ErrorCode == "Category.NotFound")
+            if (result.IsFailure)
             {
-                return NotFound(result);
-            }
-
-            if (result.ErrorCode == "Category.HasCampaigns")
-            {
-                return Conflict(result);
-            }
-
-            if (!result.Succeeded)
-            {
-                return BadRequest(result);
+                return result.Error!.ToProblemDetailsResult(HttpContext);
             }
 
             return NoContent();
         }
+
 
 
     }

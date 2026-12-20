@@ -4,10 +4,9 @@ using DonationHub.Infrastructure.Interceptors;
 using DonationHub.Infrastructure.Options;
 using DonationHub.Infrastructure.Persistence;
 using DonationHub.Infrastructure.Repositories;
-using DonationHub.Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;  
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -57,9 +56,14 @@ namespace DonationHub.Infrastructure
                     RefreshTokenRepository>();
 
             services.AddOptions<JwtOptions>()
-                .BindConfiguration("Jwt")
-                .ValidateDataAnnotations()
-                .ValidateOnStart();
+     .BindConfiguration("Jwt")
+     .ValidateDataAnnotations()
+     .Validate<TimeProvider>(
+         (options, timeProvider) =>
+             options.CanSetRefreshTokenExpiry(
+                 timeProvider.GetUtcNow().UtcDateTime),
+         JwtOptions.InvalidRefreshTokenLifetime)
+     .ValidateOnStart();
 
 
             services.AddOptions<SeedAdminOptions>()
@@ -95,10 +99,23 @@ namespace DonationHub.Infrastructure
             .AddEntityFrameworkStores<AppDbContext>();
 
 
-            services.AddScoped<IAuthService, AuthService>();
-            services.AddScoped<ICategoryService, CategoryService>();
+            services.AddScoped<IApplicationDbContext>(sp =>
+                     sp.GetRequiredService<AppDbContext>());
 
 
+            services.AddSingleton<
+                IDatabaseErrorClassifier,
+                SqlServerErrorClassifier>();
+
+            services.AddScoped<
+                    IIdentityAccountService,
+                    IdentityAccountService>();
+
+            services.AddScoped<
+            IIdentityUserService,
+            IdentityUserService>();
+
+            services.AddScoped<ITokenService, JwtTokenService>();
 
 
 

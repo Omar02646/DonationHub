@@ -7,6 +7,13 @@ namespace DonationHub.Infrastructure.Interceptors
 {
     public class SoftDeleteInterceptor : SaveChangesInterceptor
     {
+
+        private  readonly TimeProvider _timeProvider;
+
+        public  SoftDeleteInterceptor(TimeProvider timeProvider)
+        {
+            _timeProvider = timeProvider;
+        }
         public override InterceptionResult<int> SavingChanges(
             DbContextEventData eventData,
             InterceptionResult<int> result)
@@ -16,7 +23,7 @@ namespace DonationHub.Infrastructure.Interceptors
             return base.SavingChanges(eventData, result);
         }
 
-        private static void ApplySoftDelete(DbContext? context)
+        private  void ApplySoftDelete(DbContext? context)
         {
             if (context is null)
                 return;
@@ -32,7 +39,8 @@ namespace DonationHub.Infrastructure.Interceptors
 
                 item.Entity.IsDeleted = true;
 
-                item.Entity.DeletedAtUtc = DateTime.UtcNow;
+                item.Entity.DeletedAtUtc =
+                    _timeProvider.GetUtcNow().UtcDateTime;
             }
         }
 

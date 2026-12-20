@@ -16,19 +16,21 @@ namespace DonationHub.Infrastructure.Repositories
         }
 
         public async Task<RefreshToken?> GetByTokenHashAsync(
-            string tokenHash)
+    string tokenHash,
+    CancellationToken cancellationToken)
         {
-            
-         var refreshToken = await  _dbContext.Set<RefreshToken>()
-                .FirstOrDefaultAsync(r => r.TokenHash == tokenHash);
-            
-            return refreshToken;
+            return await _dbContext.Set<RefreshToken>()
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    token => token.TokenHash == tokenHash,
+                    cancellationToken);
         }
 
         public async Task<bool> TryRevokeAsync(
-            Guid tokenId,
-            DateTime nowUtc,
-            Guid replacementTokenId)
+    Guid tokenId,
+    DateTime nowUtc,
+    Guid replacementTokenId,
+    CancellationToken cancellationToken)
         {
             var affectedRows = await _dbContext.Set<RefreshToken>()
                 .Where(token =>
@@ -41,8 +43,8 @@ namespace DonationHub.Infrastructure.Repositories
                         (DateTime?)nowUtc)
                     .SetProperty(
                         token => token.ReplacedByTokenId,
-                        (Guid?)replacementTokenId)
-                );
+                        (Guid?)replacementTokenId),
+                    cancellationToken);
 
             return affectedRows == 1;
         }
@@ -51,9 +53,10 @@ namespace DonationHub.Infrastructure.Repositories
 
 
         public async Task<bool> TryRevokeForLogoutAsync(
-            string tokenHash,
-            Guid userId,
-            DateTime nowUtc)
+      string tokenHash,
+      Guid userId,
+      DateTime nowUtc,
+      CancellationToken cancellationToken)
         {
             var affectedRows = await _dbContext.Set<RefreshToken>()
                 .Where(token =>
@@ -64,12 +67,11 @@ namespace DonationHub.Infrastructure.Repositories
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(
                         token => token.RevokedAt,
-                        (DateTime?)nowUtc)
-                );
+                        (DateTime?)nowUtc),
+                    cancellationToken);
 
             return affectedRows == 1;
         }
-
 
     }
 }

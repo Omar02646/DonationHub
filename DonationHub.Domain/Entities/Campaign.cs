@@ -1,4 +1,5 @@
 ﻿
+using DonationHub.Domain.Common;
 using DonationHub.Domain.Enums;
 using DonationHub.Domain.Interfaces;
 
@@ -22,9 +23,7 @@ namespace DonationHub.Domain.Entities
             Guid createdByUserId,
             DateTime nowUtc)
         {
-            ValidateUtc(nowUtc, nameof(nowUtc));
-            ValidateGoalAmount(goalAmount);
-            ValidateEndDate(endDate, nowUtc);
+           
 
             Id = Guid.NewGuid();
 
@@ -92,18 +91,38 @@ namespace DonationHub.Domain.Entities
             set => DeletedAtUtc = value;
         }
 
-        public static Campaign Create(
-            string titleAr,
-            string titleEn,
-            string descriptionAr,
-            string descriptionEn,
-            decimal goalAmount,
-            DateTime endDate,
-            Guid categoryId,
-            Guid createdByUserId,
-            DateTime nowUtc)
+        public static Result<Campaign> Create(
+      string titleAr,
+      string titleEn,
+      string descriptionAr,
+      string descriptionEn,
+      decimal goalAmount,
+      DateTime endDate,
+      Guid categoryId,
+      Guid createdByUserId,
+      DateTime nowUtc)
         {
-            return new Campaign(
+            ValidateUtc(nowUtc, nameof(nowUtc));
+            ValidateUtc(endDate, nameof(endDate));
+
+            var goalValidation = ValidateGoalAmount(goalAmount);
+
+            if (goalValidation.IsFailure)
+            {
+                return Result<Campaign>.Failure(
+                    goalValidation.Error!);
+            }
+
+            var endDateValidation =
+                ValidateEndDate(endDate, nowUtc);
+
+            if (endDateValidation.IsFailure)
+            {
+                return Result<Campaign>.Failure(
+                    endDateValidation.Error!);
+            }
+
+            var campaign = new Campaign(
                 titleAr,
                 titleEn,
                 descriptionAr,
@@ -113,41 +132,52 @@ namespace DonationHub.Domain.Entities
                 categoryId,
                 createdByUserId,
                 nowUtc);
+
+            return Result<Campaign>.Success(campaign);
         }
 
-
-        public void UpdateDetails(
-            string titleAr,
-            string titleEn,
-            string descriptionAr,
-            string descriptionEn,
-            decimal goalAmount,
-            DateTime endDate,
-            Guid categoryId,
-            DateTime nowUtc)
+        public Result UpdateDetails(
+      string titleAr,
+      string titleEn,
+      string descriptionAr,
+      string descriptionEn,
+      decimal goalAmount,
+      DateTime endDate,
+      Guid categoryId,
+      DateTime nowUtc)
         {
-            
-            ValidateCampaignStatus(Status);
+            if (Status != CampaignStatus.Active)
+            {
+                return Result.Failure(
+                    Errors.Campaign.NotActive);
+            }
 
             ValidateUtc(nowUtc, nameof(nowUtc));
+            ValidateUtc(endDate, nameof(endDate));
 
-            ValidateGoalAmount(goalAmount);
+            var goalValidation = ValidateGoalAmount(goalAmount);
+
+            if (goalValidation.IsFailure)
+            {
+                return goalValidation;
+            }
 
             if (goalAmount < RaisedAmount)
             {
-                throw new ArgumentException(
-                    "Goal amount cannot be less than the raised amount.",
-                    nameof(goalAmount));
+                return Result.Failure(
+                    Errors.Campaign.GoalBelowRaised);
             }
-
-            ValidateUtc(endDate, nameof(endDate));
 
             if (endDate != EndDate)
             {
-                ValidateEndDate(endDate, nowUtc);
-            }
+                var endDateValidation =
+                    ValidateEndDate(endDate, nowUtc);
 
-            
+                if (endDateValidation.IsFailure)
+                {
+                    return endDateValidation;
+                }
+            }
 
             TitleAr = titleAr;
             TitleEn = titleEn;
@@ -160,6 +190,8 @@ namespace DonationHub.Domain.Entities
             CategoryId = categoryId;
 
             UpdatedAt = nowUtc;
+
+            return Result.Success();
         }
 
         // Validation Methods
@@ -176,40 +208,38 @@ namespace DonationHub.Domain.Entities
             }
         }
 
-        private static void ValidateGoalAmount(decimal goalAmount)
+        private static Result ValidateGoalAmount(decimal goalAmount)
         {
             if (goalAmount <= 0)
             {
-                throw new ArgumentException(
-                    "Goal amount must be greater than zero.",
-                    nameof(goalAmount));
+                return Result.Failure(
+                    new ValidationError(
+                        new Dictionary<string, string[]>
+                        {
+                            [nameof(GoalAmount)] = new[]
+                            {
+                        "Goal amount must be greater than zero."
+                            }
+                        }));
             }
+
+            return Result.Success();
         }
 
-        private static void ValidateEndDate(
-            DateTime endDate,
-            DateTime nowUtc)
+        private static Result ValidateEndDate(
+      DateTime endDate,
+      DateTime nowUtc)
         {
-            ValidateUtc(endDate, nameof(endDate));
-
             if (endDate <= nowUtc)
             {
-                throw new ArgumentException(
-                    "End date must be in the future.",
-                    nameof(endDate));
+                return Result.Failure(
+                    Errors.Campaign.EndDateInPast);
             }
+
+            return Result.Success();
         }
 
-        private static void ValidateCampaignStatus(
-            CampaignStatus status)
-        {
-            if (status == CampaignStatus.Completed ||
-                status == CampaignStatus.Expired)
-            {
-                throw new InvalidOperationException(
-                    $"Campaign cannot be updated because its status is {status}.");
-            }
-        }
+      
 
 
 

@@ -4,11 +4,12 @@ using DonationHub.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using DonationHub.Application.Common.Abstractions;
 
 namespace DonationHub.Infrastructure.Persistence
 {
     public class AppDbContext
-        : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+        : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>,IApplicationDbContext
     {
         public AppDbContext(DbContextOptions<AppDbContext> options)
             : base(options)

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using DonationHub.Domain.Common;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -99,13 +100,15 @@ namespace DonationHub.Domain.Entities
             }
         }
 
-        public void EnsureCanBeDeleted(bool hasCampaigns)
+        public Result EnsureCanBeDeleted(bool hasCampaigns)
         {
             if (hasCampaigns)
             {
-                throw new InvalidOperationException(
-                    "This category cannot be deleted because it has campaigns.");
+                return Result.Failure(
+                    Errors.Category.HasCampaigns);
             }
+
+            return Result.Success();
         }
     }
 }

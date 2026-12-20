@@ -1,8 +1,11 @@
+using DonationHub.Api.ExceptionHandling;
 using DonationHub.Api.Extensions;
 using DonationHub.Api.OpenApi;
 using DonationHub.Application;
 using DonationHub.Application.Common.Abstractions;
+using DonationHub.Domain.Common;
 using DonationHub.Domain.Entities;
+using DonationHub.Domain.Enums;
 using DonationHub.Infrastructure;
 using DonationHub.Infrastructure.Identity;
 using DonationHub.Infrastructure.Options;
@@ -10,17 +13,45 @@ using DonationHub.Infrastructure.Persistence;
 using DonationHub.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
+        new JsonStringEnumConverter<CampaignStatus>()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var fieldErrors = context.ModelState
+            .Where(entry => entry.Value != null &&
+                            entry.Value.Errors.Count > 0)
+            .GroupBy(entry =>
+                string.IsNullOrWhiteSpace(entry.Key)
+                    ? "body"
+                    : entry.Key)
+            .ToDictionary(
+                group => group.Key,
+                _ => new[]
+                {
+                    "The supplied value is invalid or missing."
+                });
+
+        var error = new ValidationError(fieldErrors);
+
+        return error.ToProblemDetailsResult(context.HttpContext);
+    };
+});
 
 
 builder.Services.AddOpenApi(options =>
@@ -70,6 +101,14 @@ builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddJwtAuthentication();
 
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails =
+        ErrorExtensions.CustomizeFrameworkProblemDetails;
+});
+
 
 if (builder.Environment.IsDevelopment())
 {
@@ -108,13 +147,16 @@ using (var scope = app.Services.CreateScope())
         ? scope.ServiceProvider.GetRequiredService<IOptions<DevelopmentSeedOptions>>().Value
         : null;
 
+    var timeProvider = scope.ServiceProvider
+    .GetRequiredService<TimeProvider>();
+
     var admin = adminOptions.Value;
     await IdentitySeeder.ValidateSeedPasswordAsync(
-        userManager, admin.Email, admin.FullName, admin.Password, "SeedAdmin:Password");
+        userManager, admin.Email, admin.FullName, admin.Password, "SeedAdmin:Password",timeProvider);
 
     if (developmentOptions is not null)
     {
-        await DevelopmentSeeder.ValidatePasswordsAsync(userManager, developmentOptions);
+        await DevelopmentSeeder.ValidatePasswordsAsync(userManager, developmentOptions,timeProvider);
     }
 
     var roleManager = scope.ServiceProvider
@@ -128,7 +170,8 @@ using (var scope = app.Services.CreateScope())
     await IdentitySeeder.SeedAdminAsync(
         userManager,
         adminOptions,
-        dbContext);
+        dbContext,
+        timeProvider);
 
 
 
@@ -145,7 +188,10 @@ using (var scope = app.Services.CreateScope())
             dbContext,
             categoryRepository,
             unitOfWork,
-            developmentOptions);
+            developmentOptions,
+            timeProvider,
+            CancellationToken.None
+            );
     }
 
 }
@@ -154,13 +200,39 @@ using (var scope = app.Services.CreateScope())
 
 // Configure the HTTP request pipeline.
 
+app.UseExceptionHandler();
+
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    var httpContext = statusCodeContext.HttpContext;
+
+    var problemDetails = new ProblemDetails
+    {
+        Status = httpContext.Response.StatusCode
+    };
+
+    ErrorExtensions.CustomizeFrameworkProblemDetails(
+        new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails = problemDetails
+        });
+
+    await httpContext.Response.WriteAsJsonAsync(
+        problemDetails,
+        options: null,
+        contentType: "application/problem+json",
+        cancellationToken: httpContext.RequestAborted);
+});
 
 app.UseHttpsRedirection();
+app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
 
 
 

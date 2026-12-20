@@ -2,6 +2,7 @@
 using DonationHub.Application.Common.Abstractions;
 using DonationHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace DonationHub.Infrastructure.Repositories
 {
@@ -16,22 +17,35 @@ namespace DonationHub.Infrastructure.Repositories
             _context = context;
         }
 
-        public async Task<TEntity?> GetByIdAsync(TKey id)
+        public async Task<TEntity?> GetByIdAsync(
+    TKey id,
+    CancellationToken cancellationToken)
         {
-
-         var result =  await _context.Set<TEntity>().FindAsync(id);
-
-            return result;
+            return await _context.Set<TEntity>()
+                .FindAsync(
+                    new object?[] { id },
+                    cancellationToken);
         }
 
-        public async Task AddAsync(TEntity model)
+        public async Task AddAsync(
+     TEntity model,
+     CancellationToken cancellationToken)
         {
-            await _context.Set<TEntity>().AddAsync(model);
+            await _context.Set<TEntity>()
+                .AddAsync(model, cancellationToken);
         }
 
         public void Update(TEntity model)
         {
             _context.Set<TEntity>().Update(model);
+        }
+
+        public void SetOriginalValue<TProperty>(
+            TEntity model,
+            Expression<Func<TEntity, TProperty>> property,
+            TProperty value)
+        {
+            _context.Entry(model).Property(property).OriginalValue = value;
         }
 
         public void Remove(TEntity model)
